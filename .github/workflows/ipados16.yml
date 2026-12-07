@@ -16,15 +16,15 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Select upstream Xcode
+      - name: Select upstream Xcode (26.6)
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild -version
           xcodebuild -showsdks
       - uses: dtolnay/rust-toolchain@stable
