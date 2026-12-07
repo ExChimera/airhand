@@ -113,7 +113,11 @@ final class VideoDecoder {
             self.dropPending()
             self.releaseSession()
             self.needKey = true
-            self.layer?.sampleBufferRenderer.flush()
+            if #available(iOS 17.0, *) {
+                self.layer?.sampleBufferRenderer.flush()
+            } else {
+                self.layer?.flush()
+            }
             self.askKeyframe(force: true)
         }
     }
@@ -335,9 +339,14 @@ final class VideoDecoder {
             a[kCMSampleAttachmentKey_DisplayImmediately] = true
         }
         let enqueue = {
-            let r = layer.sampleBufferRenderer
-            if r.status == .failed { r.flush() }
-            r.enqueue(sb)
+            if #available(iOS 17.0, *) {
+                let renderer = layer.sampleBufferRenderer
+                if renderer.status == .failed { renderer.flush() }
+                renderer.enqueue(sb)
+            } else {
+                if layer.status == .failed { layer.flush() }
+                layer.enqueue(sb)
+            }
             self.framesShown += 1
             if self.framesShown == 1 { self.onFirstFrame?() }
         }

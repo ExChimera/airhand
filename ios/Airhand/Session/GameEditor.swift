@@ -34,7 +34,7 @@ struct GameEditor: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            ZStack {
+            let canvas = ZStack {
                 Color.black.opacity(0.55).ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { selected = nil }
@@ -51,18 +51,19 @@ struct GameEditor: View {
                     Text(L.t("game_empty_layout_hint")).font(.callout).foregroundStyle(Theme.sub)
                 }
             }
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { v in
-                        guard let id = selected, let i = index(id) else { return }
-                        if pinchBase == nil {
-                            pinchBase = layout.items[i].size
-                            snapshot()
-                        }
-                        layout.items[i].size = min(max(pinchBase! * v.magnification, 36), 240)
-                    }
-                    .onEnded { _ in pinchBase = nil }
-            )
+            if #available(iOS 17.0, *) {
+                canvas.simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { resizeSelection($0.magnification) }
+                        .onEnded { _ in pinchBase = nil }
+                )
+            } else {
+                canvas.simultaneousGesture(
+                    MagnificationGesture()
+                        .onChanged { resizeSelection($0) }
+                        .onEnded { _ in pinchBase = nil }
+                )
+            }
         }
         .preferredColorScheme(.dark)
         .sheet(item: Binding(get: { editing.map { EditingID(id: $0) } }, set: { editing = $0?.id })) { e in
@@ -106,6 +107,16 @@ struct GameEditor: View {
     private struct EditingID: Identifiable { let id: UUID }
 
     private func index(_ id: UUID) -> Int? { layout.items.firstIndex { $0.id == id } }
+
+    private func resizeSelection(_ magnification: CGFloat) {
+        guard let id = selected, let i = index(id) else { return }
+        let base = pinchBase ?? layout.items[i].size
+        if pinchBase == nil {
+            pinchBase = base
+            snapshot()
+        }
+        layout.items[i].size = min(max(base * Double(magnification), 36), 240)
+    }
 
     private func snapshot() {
         history.append(layout)
