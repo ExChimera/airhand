@@ -1,13 +1,12 @@
 import Foundation
-import Observation
+import Combine
 import UIKit
 
 /// 整个应用的状态：设置、我的设备、与服务器的连接、当前的远程会话、本机的共享状态
-@Observable
-final class AppModel {
+final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    var settings: AppSettings {
+    @Published var settings: AppSettings {
         didSet { if settings != oldValue { settings.save() } }
     }
 
@@ -15,12 +14,14 @@ final class AppModel {
     let games = GameStore()
     /// 检查更新（见 Updater.swift）
     let updater = Updater()
-    @ObservationIgnored private(set) var controller: ControllerClient!
+    private(set) var controller: ControllerClient!
 
     /// 当前的远程会话（同一时间一个，和 Android 一样）
-    var session: RemoteSession?
+    @Published var session: RemoteSession? {
+        didSet { sessionChanges = session?.$phase.uiChanges.sink { [weak self] in self?.objectWillChange.send() } }
+    }
     /// 远程画面全屏显示着
-    var showingSession = false {
+    @Published var showingSession = false {
         didSet {
             session?.setHidden(!showingSession)
             // 在这里推出 / 收回远程画面，不能靠 SwiftUI 的 onChange：远程画面是 .fullScreen 弹出的，
@@ -30,22 +31,29 @@ final class AppModel {
         }
     }
     /// 当前的远程终端（同一时间一个，和远程画面的会话互不影响，见 Terminal/）
-    var terminal: TerminalSession?
+    @Published var terminal: TerminalSession? {
+        didSet {
+            terminalChanges = terminal.map { terminal in
+                Publishers.Merge(terminal.$phase.uiChanges, terminal.$hostName.uiChanges)
+                    .sink { [weak self] in self?.objectWillChange.send() }
+            }
+        }
+    }
     /// 远程终端全屏显示着（和 showingSession 一样在这里推出 / 收回）
-    var showingTerminal = false {
+    @Published var showingTerminal = false {
         didSet { DispatchQueue.main.async { [self] in TerminalPresenter.sync(self) } }
     }
     /// 首页正在开终端的控制码（按钮上转圈）
-    var connectingTerminalCode: String?
+    @Published var connectingTerminalCode: String?
     /// 首页正在连接的控制码（按钮上转圈），以及连接失败的原因
-    var connectingCode: String?
-    var connectError: String?
+    @Published var connectingCode: String?
+    @Published var connectError: String?
     /// 对方要求配对码：弹出对话框
-    var pairingFor: PairingRequest?
+    @Published var pairingFor: PairingRequest?
     /// 广播扩展的实时状态
-    var hostLive: HostLive?
-    var toast: Toast?
-    var tab: Tab = .connect
+    @Published var hostLive: HostLive?
+    @Published var toast: Toast?
+    @Published var tab: Tab = .connect
 
     enum Tab: Hashable { case connect, share, settings }
 
@@ -64,8 +72,11 @@ final class AppModel {
         static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
     }
 
-    @ObservationIgnored var toastAction: (() -> Void)?
-    @ObservationIgnored private var phaseWatch: Timer?
+    var toastAction: (() -> Void)?
+    private var phaseWatch: Timer?
+    private var childChanges: AnyCancellable?
+    private var sessionChanges: AnyCancellable?
+    private var terminalChanges: AnyCancellable?
 
     private init() {
         settings = AppSettings.load()
@@ -73,6 +84,10 @@ final class AppModel {
             AppModel.shared.settings.trustServer = server
             AppModel.shared.settings.trustFp = fp
         })
+        childChanges = Publishers.MergeMany(
+            [devices.objectWillChange, games.objectWillChange, updater.objectWillChange,
+             controller.objectWillChange].map { $0.eraseToAnyPublisher() }
+        ).sink { [weak self] in self?.objectWillChange.send() }
         hostLive = HostLive.load()
         IPC.observe(IPC.hostLive) { [weak self] in self?.hostLive = HostLive.load() }
         // 扩展被系统停掉时来不及说：隔一会儿看一下状态是不是太旧了
@@ -173,7 +188,7 @@ final class AppModel {
     // ───────────────────────────── 远程终端 ─────────────────────────────
 
     /// 第一次连上时自动推出过的终端（之后重连不再自己弹出来：用户可能已经回到了首页）
-    @ObservationIgnored private weak var shownTerminal: TerminalSession?
+    private weak var shownTerminal: TerminalSession?
 
     /// 在一台电脑上开远程终端（不传画面）。连接过程留在首页，连上了才进入终端。已经开着这台的就回到终端；
     /// 开着别的会先关掉（首页上先问过用户）
@@ -264,5 +279,13 @@ final class AppModel {
 
     func forgetPaired() {
         if sharing { HostCommand.send("forgetPaired") } else { PairingFile.forgetPaired() }
+    }
+}
+
+// @Published emits before the backing value changes. Deliver on the main queue so
+// a consumer can safely read the committed value and no initial state is replayed.
+extension Publisher where Failure == Never {
+    var uiChanges: AnyPublisher<Void, Never> {
+        dropFirst().map { _ in Void() }.receive(on: DispatchQueue.main).eraseToAnyPublisher()
     }
 }

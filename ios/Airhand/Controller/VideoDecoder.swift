@@ -76,7 +76,7 @@ final class VideoDecoder {
     static let decodable: [Codec] = {
         var out: [Codec] = [.h264]
         if VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) { out.append(.h265) }
-        if VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) { out.append(.av1) }
+        if #available(iOS 17.0, *), VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) { out.append(.av1) }
         return out
     }()
 
@@ -232,6 +232,7 @@ final class VideoDecoder {
                                                                     parameterSetSizes: sizes, nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &fmt)
             }
         case .av1:
+            guard #available(iOS 17.0, *) else { return false }
             guard let seq = params.first, let av1C = AV1.configRecord(sequenceHeaderObu: seq) else {
                 Log.warn("AV1 keyframe without a sequence header")
                 return false

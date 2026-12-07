@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Combine
 import UIKit
 
 /// 远程终端（终端会话，见 Rust 的 `airhand_proto::terminal`）：不传画面，在对方电脑上开一个终端，用 xterm.js 显示
@@ -14,8 +14,7 @@ import UIKit
 ///
 /// 连接在自己的线程上；终端的状态（开着第几个、收到了哪里……）都在主线程上改，和页面的消息一个顺序。
 /// 同一时间一个终端会话（和远程画面的会话互不影响），属于整个应用：离开终端界面再回来还是它。
-@Observable
-final class TerminalSession {
+final class TerminalSession: ObservableObject {
     /// 终端现在怎么样（会话连着的时候）：正在开 / 接回、开着、里面的程序退出了、开不了
     enum TermState { case opening, open, exited, failed }
 
@@ -29,59 +28,59 @@ final class TerminalSession {
     enum Gesture { case tap, longPress, bell }
 
     let code: String
-    private(set) var phase: RemoteSession.Phase = .connecting
-    private(set) var hostName: String
-    private(set) var hostOs: String
+    @Published private(set) var phase: RemoteSession.Phase = .connecting
+    @Published private(set) var hostName: String
+    @Published private(set) var hostOs: String
     /// 对方报告的平台（Hello 之后才有）
-    private(set) var platform: OsKind = .unknown
+    @Published private(set) var platform: OsKind = .unknown
     /// 往返时延（输入、输出都走控制通道）
-    private(set) var rttMs: Double?
+    @Published private(set) var rttMs: Double?
     /// 安全码（连上之后才有）：对方屏幕上显示的是同一个
-    private(set) var safety: String?
-    private(set) var termState: TermState = .opening
+    @Published private(set) var safety: String?
+    @Published private(set) var termState: TermState = .opening
     /// 里面的程序的退出码（`.exited`，不知道时为 nil）
-    private(set) var exitCode: Int?
-    private(set) var termError: TermError?
-    private(set) var fontSize: Int
+    @Published private(set) var exitCode: Int?
+    @Published private(set) var termError: TermError?
+    @Published private(set) var fontSize: Int
     /// 显示终端的页面：会话一开始就建好，界面只是把它放进来。页面的进程没了时换一个新的（`pageGone`），界面跟着换
-    private(set) var web: TerminalWebView
+    @Published private(set) var web: TerminalWebView
 
-    @ObservationIgnored var onPhase: ((RemoteSession.Phase) -> Void)?
-    @ObservationIgnored var onGesture: ((Gesture) -> Void)?
+    var onPhase: ((RemoteSession.Phase) -> Void)?
+    var onGesture: ((Gesture) -> Void)?
 
     /// 对方的平台：连上之后以对方报告的为准，之前按系统名称猜
     var os: OsKind { platform != .unknown ? platform : OsKind.of(hostOs) }
 
-    @ObservationIgnored private weak var app: AppModel?
-    @ObservationIgnored private let client: ControllerClient
-    @ObservationIgnored private let saved: SavedDevice?
-    @ObservationIgnored private var resume: String?
-    @ObservationIgnored private var hostKey: String?
-    @ObservationIgnored private var pairing: String?
-    @ObservationIgnored private let wake = NSCondition()
-    @ObservationIgnored private var woken = false
-    @ObservationIgnored private var closed = false
-    @ObservationIgnored private var connectedOnce = false
-    @ObservationIgnored private var handle: Int64 = 0
-    @ObservationIgnored private var sid: Int64 = -1
-    @ObservationIgnored private var handlerIds: [UUID] = []
+    private weak var app: AppModel?
+    private let client: ControllerClient
+    private let saved: SavedDevice?
+    private var resume: String?
+    private var hostKey: String?
+    private var pairing: String?
+    private let wake = NSCondition()
+    private var woken = false
+    private var closed = false
+    private var connectedOnce = false
+    private var handle: Int64 = 0
+    private var sid: Int64 = -1
+    private var handlerIds: [UUID] = []
 
     // ── 终端的状态（主线程）──
 
     /// 这个会话里的终端的编号（每开一次、接回一次加一）
-    @ObservationIgnored private var termId = 0
+    private var termId = 0
     /// 接回终端用的凭证（对方开好时给的）
-    @ObservationIgnored private var token: String?
+    private var token: String?
     /// 交给页面的输出到了哪里（下一个字节的位置）：接回终端时从这里接着要
-    @ObservationIgnored private var received: Int64 = 0
+    private var received: Int64 = 0
     /// 页面量出来的终端大小（字符数），还没量时是 0
-    @ObservationIgnored private var cols = 0
-    @ObservationIgnored private var rows = 0
-    @ObservationIgnored private var openTimeout: DispatchWorkItem?
+    private var cols = 0
+    private var rows = 0
+    private var openTimeout: DispatchWorkItem?
     /// 软键盘挡住了页面底下多高（点）
-    @ObservationIgnored private var inset = 0
+    private var inset = 0
     /// 新的页面量出大小之后让程序重画（`pageGone`）
-    @ObservationIgnored private var redraw = false
+    private var redraw = false
 
     /// 终端会话用不上画质，Rust 那边要一个：按默认的
     private static let settings = Quality(fps: 30, kbps: 4000, maxShort: 1080, adaptive: true, codec: .h264)

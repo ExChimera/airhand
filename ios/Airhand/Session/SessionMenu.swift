@@ -15,9 +15,9 @@ struct SessionMenuActions {
 
 /// 远程画面的菜单（从画面边上的圆钮打开）：顶部是对方和连接信息，下面是常用操作和几个子页面
 struct SessionMenu: View {
-    let app: AppModel
-    @Bindable var session: RemoteSession
-    let ui: SessionUIState
+    @ObservedObject var app: AppModel
+    @ObservedObject var session: RemoteSession
+    @ObservedObject var ui: SessionUIState
     let actions: SessionMenuActions
     @Environment(\.dismiss) private var dismiss
 
@@ -190,13 +190,13 @@ struct SessionMenu: View {
 /// 快捷键页：控制手机时是对方支持的系统操作；控制电脑时是按对方系统的快捷键，可以添加、改（铅笔）、
 /// 点“编辑”后拖动排序、删自己加的。和键盘的快捷键面板是同一份列表（`ShortcutStore`）
 struct ShortcutsPage: View {
-    let session: RemoteSession
+    @ObservedObject private var store = ShortcutStore.shared
+    @ObservedObject var session: RemoteSession
     @Environment(\.dismiss) private var dismiss
     @State private var editor: SavedShortcut?
 
     var body: some View {
         let os = session.os
-        let store = ShortcutStore.shared
         let shortcuts = store.list(for: os)
         let editable = ShortcutProfiles.supports(os)
         List {
@@ -244,7 +244,7 @@ struct ShortcutsPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
                 if editable {
                     EditButton()
                     Button { editor = SavedShortcut.custom() } label: {
@@ -263,8 +263,8 @@ struct ShortcutsPage: View {
 // ───────────────────────────── 画质 ─────────────────────────────
 
 struct QualityPage: View {
-    let app: AppModel
-    let session: RemoteSession
+    @ObservedObject var app: AppModel
+    @ObservedObject var session: RemoteSession
 
     var body: some View {
         List {
@@ -333,8 +333,8 @@ struct QualityPage: View {
 // ───────────────────────────── 剪贴板、显示器 ─────────────────────────────
 
 struct ClipboardPage: View {
-    let app: AppModel
-    let session: RemoteSession
+    @ObservedObject var app: AppModel
+    @ObservedObject var session: RemoteSession
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -377,7 +377,7 @@ struct ClipboardPage: View {
 }
 
 struct DisplaysPage: View {
-    let session: RemoteSession
+    @ObservedObject var session: RemoteSession
 
     var body: some View {
         List {
@@ -408,7 +408,7 @@ struct DisplaysPage: View {
 /// 防窥模式：对方所有的显示器黑屏、键盘鼠标不起作用，只有控制端看得到、操作得了（和桌面版工具栏的盾牌菜单一样）。
 /// 开关下面写着现在怎么样：正在打开、开着、没能打开的原因、开不了的原因
 struct PrivacyPage: View {
-    let session: RemoteSession
+    @ObservedObject var session: RemoteSession
 
     var body: some View {
         List {
@@ -453,7 +453,7 @@ struct PrivacyPage: View {
 
 /// 把这里接着的手柄插到对方电脑上（和桌面版工具栏的手柄菜单一样）：开关、现在怎么样（接不了的话为什么）、用过的手柄
 struct GamepadPage: View {
-    let session: RemoteSession
+    @ObservedObject var session: RemoteSession
 
     var body: some View {
         List {
@@ -506,8 +506,8 @@ struct GamepadPage: View {
 // ───────────────────────────── 游戏按键 ─────────────────────────────
 
 struct GamePage: View {
-    let app: AppModel
-    let session: RemoteSession
+    @ObservedObject var app: AppModel
+    @ObservedObject var session: RemoteSession
     let edit: (GameLayout) -> Void
     @State private var newSheet = false
     @State private var renaming: GameLayout?

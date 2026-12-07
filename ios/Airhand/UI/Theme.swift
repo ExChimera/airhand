@@ -61,7 +61,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .background(Theme.gradient.opacity(enabled ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .animation(.spring(response: 0.2, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 
@@ -76,7 +76,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(Theme.cardHi, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.stroke))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .animation(.spring(response: 0.2, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 
@@ -140,7 +140,7 @@ struct ToastView: View {
 
 /// 在任意视图上叠一个提示条（AppModel.toast），几秒后自动消失
 struct ToastHost: ViewModifier {
-    @Bindable var app: AppModel
+    @ObservedObject var app: AppModel
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
@@ -157,7 +157,7 @@ struct ToastHost: ViewModifier {
                 }
             }
         }
-        .animation(.spring(duration: 0.35), value: app.toast)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: app.toast)
     }
 }
 

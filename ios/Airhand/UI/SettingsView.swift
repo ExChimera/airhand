@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 设置：服务器、本机、远程控制的默认值、数据、关于
 struct SettingsView: View {
-    @Bindable var app: AppModel
+    @ObservedObject var app: AppModel
     @State private var server = ""
     @State private var fingerprint = ""
     @State private var name = ""
@@ -155,8 +155,8 @@ struct SettingsView: View {
             .navigationTitle(L.t("tab_settings"))
         }
         .onAppear(perform: load)
-        .onChange(of: app.settings.updateChannel) { _, _ in app.updater.channelChanged() }
-        .onChange(of: app.settings.checkUpdates) { _, on in if on { app.updater.autoCheck() } }
+        .onChange(of: app.settings.updateChannel) { _ in app.updater.channelChanged() }
+        .onChange(of: app.settings.checkUpdates) { on in if on { app.updater.autoCheck() } }
         .confirmationDialog(L.t("share_new_code_title"), isPresented: $confirmNewCode, titleVisibility: .visible) {
             Button(L.t("share_new_code"), role: .destructive) {
                 app.newHostCode()

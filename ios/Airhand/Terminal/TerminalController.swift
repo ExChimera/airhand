@@ -1,4 +1,4 @@
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -14,6 +14,7 @@ final class TerminalController: UIViewController {
     private let keyField = KeyField()
     private let keys = TerminalKeyState()
     private let ui = TerminalUIState()
+    private var uiSubscription: AnyCancellable?
     private var topHost: UIHostingController<TerminalTopBar>!
     private var barHost: UIHostingController<TerminalKeyBar>!
     private var overlayHost: UIHostingController<TerminalOverlay>!
@@ -100,7 +101,11 @@ final class TerminalController: UIViewController {
         session.onGesture = { [weak self] g in self?.gesture(g) }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrame(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrame(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
-        observe { [weak self] in self?.sessionChanged() }
+        uiSubscription = Publishers.MergeMany([
+            session.$phase.uiChanges, session.$termState.uiChanges,
+            session.$web.uiChanges, app.$toast.removeDuplicates().uiChanges
+        ]).sink { [weak self] in self?.sessionChanged() }
+        sessionChanged()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -111,13 +116,6 @@ final class TerminalController: UIViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         keyField.resignFirstResponder()
-    }
-
-    /// 观察 TerminalSession 的变化（UIKit 里用 Observation）
-    private func observe(_ apply: @escaping () -> Void) {
-        withObservationTracking(apply) { [weak self] in
-            DispatchQueue.main.async { if self != nil { self?.observe(apply) } }
-        }
     }
 
     private func sessionChanged() {
@@ -306,20 +304,18 @@ final class TerminalController: UIViewController {
 }
 
 /// 终端界面的状态（SwiftUI 部分观察）
-@Observable
-final class TerminalUIState {
+final class TerminalUIState: ObservableObject {
     /// 软键盘开着
-    var keyboard = false
+    @Published var keyboard = false
 }
 
 /// 远程终端的键盘：软键盘打的字、快捷键栏的特殊键、外接键盘，都交给 TerminalSession（页面里换成终端的字节）。
 /// Ctrl / Alt 在快捷键栏上是“粘滞”的（和远程画面的快捷键栏一样）：点一下只对下一个键有效，再点一下锁定，再点取消。
 /// 比如点 Ctrl 再在软键盘上打 c，发出去的就是 Ctrl+C（0x03）
-@Observable
-final class TerminalKeyState {
-    var ctrl: KeyboardState.Sticky = .off
-    var alt: KeyboardState.Sticky = .off
-    @ObservationIgnored weak var session: TerminalSession?
+final class TerminalKeyState: ObservableObject {
+    @Published var ctrl: KeyboardState.Sticky = .off
+    @Published var alt: KeyboardState.Sticky = .off
+    weak var session: TerminalSession?
 
     func toggleCtrl() { ctrl = Self.next(ctrl) }
     func toggleAlt() { alt = Self.next(alt) }

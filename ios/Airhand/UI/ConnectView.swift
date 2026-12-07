@@ -3,7 +3,7 @@ import UIKit
 
 /// 首页（远程）：输入 6 位控制码，或者从“我的设备”里点一下就连
 struct ConnectView: View {
-    @Bindable var app: AppModel
+    @ObservedObject var app: AppModel
     @State private var digits = ""
     @FocusState private var focused: Bool
     @State private var renaming: SavedDevice?
@@ -167,7 +167,7 @@ struct ConnectView: View {
                             .textContentType(.oneTimeCode)
                             .focused($focused)
                             .opacity(0.01)
-                            .onChange(of: digits) { _, v in onDigits(v) }
+                            .onChange(of: digits) { v in onDigits(v) }
                     }
                 if let e = app.connectError {
                     Label(e, systemImage: "exclamationmark.circle.fill")
@@ -327,7 +327,7 @@ private struct Blink: ViewModifier {
 
 /// 与服务器的连接状态
 struct ServerPill: View {
-    let app: AppModel
+    @ObservedObject var app: AppModel
 
     var body: some View {
         switch app.controller.server {
@@ -354,13 +354,13 @@ private struct ModeButtonStyle: ButtonStyle {
             .overlay(shape.stroke(Theme.c2.opacity(primary ? 0 : 0.6)))
             .opacity(!primary && !enabled ? 0.6 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .animation(.spring(response: 0.2, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 
 /// “我的设备”里的一行：点一下连远程画面，右边的终端图标只开终端（不传画面）
 struct DeviceRow: View {
-    let app: AppModel
+    @ObservedObject var app: AppModel
     let device: SavedDevice
     var openTerminal: (String) -> Void = { _ in }
 
@@ -424,7 +424,7 @@ struct DeviceRow: View {
 
 /// 输入配对码（对方要求配对、或者对方的身份变了）
 struct PairingSheet: View {
-    let app: AppModel
+    @ObservedObject var app: AppModel
     let request: AppModel.PairingRequest
     @State private var code = ""
     @FocusState private var focused: Bool
@@ -446,7 +446,7 @@ struct PairingSheet: View {
                 .onTapGesture { focused = true }
                 .overlay {
                     TextField("", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).focused($focused).opacity(0.01)
-                        .onChange(of: code) { _, v in
+                        .onChange(of: code) { v in
                             let c = String(v.filter { $0.isASCII && $0.isNumber }.prefix(6))
                             if c != v { code = c } else if c.count == 6 { submit() }
                         }

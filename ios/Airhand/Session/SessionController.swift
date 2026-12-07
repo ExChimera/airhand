@@ -1,6 +1,6 @@
 import AVFoundation
 import GameController
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -99,13 +99,12 @@ final class KeyField: UITextField, UITextFieldDelegate {
 }
 
 /// 软键盘上面那一排特殊键的状态：修饰键是“粘滞”的——点一下只对下一个键有效，再点一下锁定，再点取消
-@Observable
-final class KeyboardState {
+final class KeyboardState: ObservableObject {
     enum Sticky { case off, once, locked }
     static let mods = ["ControlLeft", "AltLeft", "ShiftLeft", "MetaLeft"]
-    var mods: [String: Sticky] = [:]
-    var composing = ""
-    @ObservationIgnored var send: ([JSON]) -> Void = { _ in }
+    @Published var mods: [String: Sticky] = [:]
+    @Published var composing = ""
+    var send: ([JSON]) -> Void = { _ in }
 
     func state(_ m: String) -> Sticky { mods[m] ?? .off }
 
@@ -159,6 +158,7 @@ final class SessionController: UIViewController, Gestures.Out, UIPointerInteract
     private let keyField = KeyField()
     private let keyboard = KeyboardState()
     private let inputPage = InputPageState()
+    private var uiSubscriptions = Set<AnyCancellable>()
     private let game = GameLayerView()
     private let menuButton = FloatingMenuButton()
     private var overlayHost: UIHostingController<SessionOverlay>!
@@ -332,9 +332,7 @@ final class SessionController: UIViewController, Gestures.Out, UIPointerInteract
         gamepads.onRefused = { [weak self] in self?.gamepadRefused() }
         gamepads.onScreenIdle = { [weak self] in self?.screenPadIdle() }
 
-        observe { [weak self] in self?.sessionChanged() }
-        observe { [weak self] in self?.gameChanged() }
-        observe { [weak self] in self?.gamepadsChanged() }
+        startObservingUI()
         cursorChanged(session.cursor)
     }
 
@@ -440,19 +438,31 @@ final class SessionController: UIViewController, Gestures.Out, UIPointerInteract
         session.decoder.setLayer(nil)
     }
 
-    /// 观察 RemoteSession / AppModel 的变化（UIKit 里用 Observation）
-    private func observe(_ apply: @escaping () -> Void) {
-        withObservationTracking(apply) { [weak self] in
-            DispatchQueue.main.async { if self != nil { self?.observe(apply) } }
-        }
+    private func startObservingUI() {
+        Publishers.MergeMany([
+            session.$phase.uiChanges, session.$videoSize.removeDuplicates().uiChanges,
+            session.$mouseLock.removeDuplicates().uiChanges, session.$hello.uiChanges,
+            session.$hostOs.removeDuplicates().uiChanges, ui.$hasVideo.removeDuplicates().uiChanges,
+            app.$settings.map(\.touchMode).removeDuplicates().uiChanges,
+            app.$settings.map(\.navKeys).removeDuplicates().uiChanges
+        ]).sink { [weak self] in self?.sessionChanged() }.store(in: &uiSubscriptions)
+
+        Publishers.MergeMany([
+            session.$hello.uiChanges, session.$hostOs.removeDuplicates().uiChanges,
+            app.games.$layouts.uiChanges, app.games.$prefs.uiChanges
+        ]).sink { [weak self] in self?.gameChanged() }.store(in: &uiSubscriptions)
+
+        Publishers.MergeMany([
+            session.$phase.uiChanges, session.$gamepadState.uiChanges,
+            session.$gamepadEnabled.removeDuplicates().uiChanges
+        ]).sink { [weak self] in self?.gamepadsChanged() }.store(in: &uiSubscriptions)
+
+        sessionChanged()
+        gameChanged()
+        gamepadsChanged()
     }
 
     private func sessionChanged() {
-        _ = session.phase
-        _ = session.videoSize
-        _ = session.mouseLock
-        _ = session.hello
-        _ = app.settings.navKeys
         updateMode()
         updateOrientation()
         updateNavBar()
@@ -1164,12 +1174,11 @@ final class SessionController: UIViewController, Gestures.Out, UIPointerInteract
 }
 
 /// 远程画面上界面层的状态（SwiftUI 部分观察）
-@Observable
-final class SessionUIState {
-    var hasVideo = false
+final class SessionUIState: ObservableObject {
+    @Published var hasVideo = false
     /// 菜单里选的操作方式（电脑）：trackpad / touch；nil = 按设置
-    var mode: String?
-    var effectiveMode = "trackpad"
+    @Published var mode: String?
+    @Published var effectiveMode = "trackpad"
 }
 
 final class FilePickerDelegate: NSObject, UIDocumentPickerDelegate {

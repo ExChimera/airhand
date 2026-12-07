@@ -42,7 +42,7 @@ final class TerminalWebView: UIView, WKNavigationDelegate {
         web.navigationDelegate = self
         #if DEBUG
         // 调试版可以用 Mac 上的 Safari（开发 → 设备）看页面
-        web.isInspectable = true
+        if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         web.frame = bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
