@@ -8,6 +8,9 @@ on:
       - .github/workflows/ipados16.yml
       - ios/**
       - crates/**
+      - server/**
+      - Cargo.lock
+      - Cargo.toml
       - client/mobile-terminal/**
       - client/package*.json
 
@@ -63,9 +66,39 @@ jobs:
               exit 1
             fi
           done
+      - name: Check Bonjour service declaration
+        run: |
+          unzip -p ios/build/Airhand.ipa Payload/Airhand.app/Info.plist > "$RUNNER_TEMP/airhand-info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSBonjourServices:0' "$RUNNER_TEMP/airhand-info.plist")" = "_airhand._udp"
       - uses: actions/upload-artifact@v7
         with:
           name: AirHand-iPadOS16-unsigned
           path: ios/build/Airhand.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-relay:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test discovery helpers
+        run: cargo test --locked -p airhand-server --bin airhand-server discovery::tests
+      - name: Build Windows relay
+        run: cargo build --locked --release -p airhand-server
+      - name: Assemble Windows test package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist
+          Copy-Item target/release/airhand-server.exe,server/windows/start-lan-relay.cmd,docs/lan-discovery.zh-CN.md,LICENSE -Destination dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AirHand-LAN-Windows-x64
+          path: dist/*
           if-no-files-found: error
           retention-days: 7

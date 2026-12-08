@@ -2,6 +2,7 @@
 //!
 //! 环境变量：
 //! * `AIRHAND_LISTEN`        监听地址，默认 `0.0.0.0:4433`（UDP）
+//! * `AIRHAND_DISCOVERABLE`  设为 1 时在局域网发布 Bonjour 服务，默认关闭
 //! * `AIRHAND_CERT`          证书路径，默认 `data/cert.pem`，`data` 是服务端程序旁边的文件夹（不存在则自动创建，证书不存在则自动生成）
 //! * `AIRHAND_KEY`           私钥路径，默认 `data/key.pem`（同上）
 //! * `AIRHAND_DB`            SQLite 数据库（固定控制码的绑定表、作废了的控制码，见 [`codes`]），默认和证书放在同一个目录（默认 `data/airhand.db`）
@@ -19,6 +20,7 @@
 
 mod broker;
 mod codes;
+mod discovery;
 mod tls;
 
 use std::net::SocketAddr;
@@ -164,6 +166,7 @@ async fn main() -> Result<()> {
     };
 
     let cert = tls::load_or_generate(&cert_path, &key_path, &names)?;
+    let fingerprint = cert.fingerprint.clone();
     info!("Certificate SHA-256 fingerprint: {}", cert.fingerprint);
     info!(
         "(to enable certificate pinning, set AIRHAND_SERVER_FP to this fingerprint when building the clients and when starting the web console; installed desktop clients can also set it in the console's server panel or as server_fp in config.toml, and Android in Settings)"
@@ -221,6 +224,24 @@ async fn main() -> Result<()> {
         });
     }
 
+    let announcement = if env_or("AIRHAND_DISCOVERABLE", "0") == "1" {
+        match endpoint
+            .local_addr()
+            .context("failed to read relay address")
+            .and_then(|addr| discovery::Announcement::start(addr, &fingerprint))
+        {
+            Ok(guard) => {
+                info!("LAN discovery enabled (_airhand._udp)");
+                Some(guard)
+            }
+            Err(err) => {
+                tracing::warn!("LAN discovery unavailable; manual connection still works: {err:#}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
@@ -235,6 +256,7 @@ async fn main() -> Result<()> {
             }
         }
     }
+    drop(announcement);
     endpoint.close(VarInt::from_u32(0), b"server shutdown");
     let _ = tokio::time::timeout(Duration::from_secs(3), endpoint.wait_idle()).await;
     broker.flush_bindings().await;

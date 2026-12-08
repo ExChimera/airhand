@@ -10,6 +10,8 @@ struct SettingsView: View {
     @State private var confirmForget = false
     @State private var confirmClear = false
     @State private var showTips = false
+    @State private var showNearby = false
+    @State private var discoveredAddress: String?
     @State private var hostCode = SavedHostCode.load()
     @State private var paired = PairingFile.pairedCount
 
@@ -24,6 +26,10 @@ struct SettingsView: View {
 
     private var fpError: String? {
         let f = fingerprint.trimmingCharacters(in: .whitespaces)
+        if f.isEmpty, let discoveredAddress,
+           server.trimmingCharacters(in: .whitespaces) == discoveredAddress {
+            return L.t("nearby_relay_pin")
+        }
         return f.isEmpty ? nil : (Native.checkFingerprint(f) == nil ? nil : L.t("fingerprint_invalid"))
     }
 
@@ -41,6 +47,7 @@ struct SettingsView: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         if let e = serverError { Text(e).font(.caption).foregroundStyle(Theme.bad) }
                     }
+                    Button(L.t("nearby_relays")) { showNearby = true }
                     VStack(alignment: .leading, spacing: 4) {
                         TextField(L.t("server_fingerprint"), text: $fingerprint, prompt: Text(L.t("server_fingerprint")), axis: .vertical)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().font(.callout.monospaced())
@@ -177,6 +184,12 @@ struct SettingsView: View {
                 app.devices.clear()
             }
         } message: { Text(L.t("clear_devices_confirm")) }
+        .sheet(isPresented: $showNearby) {
+            NearbyRelayPicker { address in
+                discoveredAddress = address
+                server = address
+            }
+        }
         .sheet(isPresented: $showTips) { GestureTips(mode: .trackpad, os: .windows).presentationDetents([.large]) }
     }
 
